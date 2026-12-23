@@ -36,7 +36,7 @@ deviation), or **DIFFERENT**.
 
 ## Install
 
-1. Take `auth-analyzer.jar` from this repository (or from Releases, if one is attached).
+1. Take `auth-analyzer.jar` from [Releases](https://github.com/smackerdodi/auth-analyzer-suite/releases). The repository holds the source, not a built jar; build it yourself below if you prefer.
 2. In Open Suite: **Extensions > Installed > Add**, and choose the jar.
 3. Open the **Auth Analyzer** tab and create your sessions.
 
@@ -75,20 +75,65 @@ export OSROOT=/path/to/OpenSuite
 
 If your browser downloaded the script rather than running it, mark it executable first: `chmod +x build.sh`.
 
+#### Pointing the script at an AppImage
+
+On Linux the download is one AppImage, and the folder it unpacks to is a
+complete Open Suite: `app/` holds the suite's jar and `runtime/bin` holds the
+JDK. Unpack it and pass that folder:
+
+```sh
+chmod +x opensuite-linux-x64.appimage
+./opensuite-linux-x64.appimage --appimage-extract
+ls squashfs-root/usr/lib/app/opensuite.jar squashfs-root/usr/lib/runtime/bin/javac
+./build.sh squashfs-root/usr/lib
+```
+
+The folder that holds both `app/` and `runtime/` is the one the script wants;
+inside the AppImage that is `squashfs-root/usr/lib`. The build writes only to
+this repository's `build/` and the jar beside it.
+
 ## How it works
 
 Auth Analyzer keeps a list of sessions, each with headers to replace/remove and a set of parameters (tokens).
-When running, an HTTP listener watches proxy traffic; for every qualifying request it clones the request once per
+When running, `init` registers a traffic handler with the suite (`SuiteContext.registerTrafficHandler`), so
+every request and response the suite sends — from the proxy, the repeater, the intruder, any tool — is handed
+to the extension. For every qualifying request it clones the request once per
 session, applies the session's modifications (headers, parameter replacement/removal/addition, match-and-replace,
 path replacement, CORS method), sends it with the suite's own `HttpClient`, and compares the session response
 against the original to assign a SAME/SIMILAR/DIFFERENT bypass status. Results are recorded in a per-session map
-and rendered as table columns in the Auth Analyzer tab.
+and rendered as table columns in the Auth Analyzer tab. The filters decide what the handler keeps: Only Proxy
+Traffic, Only In Scope, and the rest.
 
-Repeats run through the suite's traffic-handler hook with handler re-entry disabled, so replaying a request never
-triggers the extension's own listener again — exactly like Burp's `makeHttpRequest`.
+Repeats are sent with `HttpClient.Options.handlers = false`, so a request the extension sends itself never comes
+back through its own handler — exactly like Burp's `makeHttpRequest`.
 
 ## Credits
 
 - [Auth Analyzer](https://github.com/PortSwigger/auth-analyzer) by Simon Reinhart
+
+The MIT licence of the original, with its own copyright line, is reproduced in
+[THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).
+
+## Licence
+
+MIT. See [LICENSE](LICENSE).
+
+## Known limitations
+
+- **The handler sees a response only when there is one.** A request the suite
+  drops, or one that never gets an answer, produces no analysis row; the
+  extension has nothing to compare a session's answer against.
+- **Analysis is one request per session at a time on a bounded pool.** The
+  thread count and the delay between requests are settings; a large session
+  list on a slow target queues work rather than running it all at once.
+- **Only the parameter locations the original supports are replaced** (path,
+  URL, cookie, URL-encoded/multipart body, JSON body). A parameter inside a
+  GraphQL or multipart-binary body is not extracted.
+- **Prompt-for-input parameters pause the queue** until the value is entered,
+  which is why that mode pins the pool to a single thread.
+- **Setup is stored in the suite's settings**, so two projects share one
+  configuration unless you save and load the setup JSON per project.
+- **The extension reads and writes the message it is given**; a response that
+  the suite rewrote after the handler ran is what the table shows.
 
 

@@ -158,6 +158,7 @@ public class AuthAnalyzer implements ToolModule {
 	public void init(SuiteContext context) {
 		ctx = context;
 		ctx.registerMenuItems(mc -> buildMenuItems(mc));
+		ctx.registerTrafficHandler(trafficHandler);
 		CONFIG.setSettings(ctx.settings());
 		CONFIG.pendingPanel = mainPanel;
 		mainPanel.configurationPanel.loadAutoStoredData();
@@ -176,6 +177,22 @@ public class AuthAnalyzer implements ToolModule {
 	List<ExtensionHooks.MenuItem> buildMenuItems(ExtensionHooks.MenuContext mc) {
 		return new ContextMenuController(mainPanel.configurationPanel).menuItems(mc);
 	}
+
+	/**
+	 * The suite hands every request and response it sends to this handler; the
+	 * extension analyzes the exchanges that already have a response, which is
+	 * where a bypass status can be worked out. Returning null leaves the
+	 * message exactly as the suite gave it.
+	 */
+	private final ExtensionHooks.TrafficHandler trafficHandler = new ExtensionHooks.TrafficHandler() {
+		@Override
+		public HttpMessage response(String tool, HttpService service, HttpMessage request, HttpMessage response) {
+			if (request != null && response != null) {
+				handleTraffic(tool, service, request, response);
+			}
+			return null;
+		}
+	};
 
 	void handleTraffic(String tool, HttpService service, HttpMessage request, HttpMessage response) {
 		if (CONFIG.isRunning() && !isFiltered(tool, service, request, response)) {
